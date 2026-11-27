@@ -24,6 +24,9 @@ jobs:
           git -C ios-src fetch --depth 1 origin 24638bc69bd083981b178dd1e7f921eebbf7fc46
           git -C ios-src checkout 24638bc69bd083981b178dd1e7f921eebbf7fc46
 
+      - name: Run golden transpiler tests
+        run: python3 tools/run_tests.py
+
       - name: Transpile every Swift file
         run: python3 tools/transpile_all.py --src ios-src --out out
 
