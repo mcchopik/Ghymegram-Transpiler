@@ -1,0 +1,64 @@
+name: Transpile Telegram-iOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  transpile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout transpiler
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Clone Telegram-iOS at pinned commit
+        run: |
+          git clone --depth 1 https://github.com/TelegramMessenger/Telegram-iOS.git ios-src
+          git -C ios-src fetch --depth 1 origin 24638bc69bd083981b178dd1e7f921eebbf7fc46
+          git -C ios-src checkout 24638bc69bd083981b178dd1e7f921eebbf7fc46
+
+      - name: Transpile every Swift file
+        run: python3 tools/transpile_all.py --src ios-src --out out
+
+      - name: Show summary
+        run: python3 -c "import json; d=json.load(open('out/report.json')); print('total=%d ok=%d failed=%d' % (d['total'], d['ok'], d['failed']))"
+
+      - name: Upload generated Kotlin
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-kotlin
+          path: out/
+          if-no-files-found: error
+
+  ast-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout transpiler
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install tree-sitter Swift parser
+        run: pip install "tree-sitter==0.27.0" "tree-sitter-swift==0.7.4"
+
+      - name: Dump Swift CST for metric files
+        run: |
+          python3 -c "
+          import tree_sitter_swift as t
+          from tree_sitter import Language, Parser
+          p = Parser(Language(t.language()))
+          src = open('tools/swift_to_kotlin.py','rb').read()
+          tree = p.parse(b'func add(a: Int, b: Int) -> Int { return a + b }')
+          print(tree.root_node)
+          print('has_error:', tree.root_node.has_error)
+          "
