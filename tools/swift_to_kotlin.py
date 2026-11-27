@@ -23,6 +23,20 @@ def tokenize(src):
     i = 0
     while i < len(src):
         c = src[i]
+        if c == "@":
+            i += 1
+            while i < len(src) and (src[i].isalnum() or src[i] == "_"):
+                i += 1
+            if i < len(src) and src[i] == "(":
+                depth = 1
+                i += 1
+                while i < len(src) and depth:
+                    if src[i] == "(":
+                        depth += 1
+                    elif src[i] == ")":
+                        depth -= 1
+                    i += 1
+            continue
         if c.isspace():
             i += 1
             continue
@@ -175,6 +189,11 @@ class Parser:
         if name == "[":
             self.take()
             inner = self.parse_type()
+            if self.peek().value == ":":
+                self.take()
+                value = self.parse_type()
+                self.expect("]")
+                return "Map<%s, %s>" % (inner, value)
             self.expect("]")
             return "List<%s>" % inner
         if name == "Optional":
@@ -182,9 +201,11 @@ class Parser:
             inner = self.parse_type()
             self.expect(">")
             return "%s?" % inner
-        if name.endswith("?") or name == "UIEdgeInsets":
-            return TYPES.get(name.rstrip("?"), name) + ("?" if name.endswith("?") else "")
-        return TYPES.get(name, name)
+        base = TYPES.get(name.rstrip("?"), name.rstrip("!"))
+        if self.peek().value in ("?", "!"):
+            self.take()
+            return base + "?"
+        return base
 
     def parse_let(self, kind):
         if self.peek().value in ("let", "var"):
@@ -203,6 +224,8 @@ class Parser:
 
     def parse_func(self):
         name = self.take().value
+        if self.peek().value == "<":
+            self.skip_group("<", ">")
         params = []
         if self.peek().value == "(":
             self.take()
@@ -289,8 +312,12 @@ class Parser:
         sub.out = []
         lines = []
         i = 0
+        modifiers = {"public", "private", "internal", "fileprivate", "final", "override", "static", "class", "mutating", "nonmutating", "lazy", "weak", "unowned", "required", "convenience", "open"}
         while i < len(tokens):
             tok = tokens[i]
+            if tok.value in modifiers:
+                i += 1
+                continue
             if tok.value in ("let", "var"):
                 sub.t = tokens[i:]
                 sub.i = 0
