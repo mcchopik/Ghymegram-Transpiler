@@ -46,7 +46,7 @@ def main():
     failures = []
     for index, path in enumerate(files):
         relative = os.path.relpath(path, args.src)
-        signal.alarm(3)
+        signal.setitimer(signal.ITIMER_REAL, 0.5)
         try:
             with open(path, encoding="utf-8", errors="ignore") as handle:
                 source = handle.read()
@@ -59,8 +59,8 @@ def main():
         except Exception as error:
             failures.append({"file": relative, "error": str(error) or "timeout"})
         finally:
-            signal.alarm(0)
-        if index % 250 == 0:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+        if index % 100 == 0:
             print("progress %d/%d" % (index, len(files)), flush=True)
 
     os.makedirs(args.out, exist_ok=True)
