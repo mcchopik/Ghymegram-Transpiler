@@ -37,6 +37,44 @@ jobs:
           path: out/
           if-no-files-found: error
 
+  swiftsyntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout transpiler
+        uses: actions/checkout@v4
+
+      - name: Install Swift toolchain
+        run: |
+          curl -O https://download.swift.org/swiftly/linux/swiftly-$(uname -m).tar.gz
+          tar zxf swiftly-$(uname -m).tar.gz
+          ./swiftly init --quiet-shell-followup
+          . "${SWIFTLY_HOME_DIR:-$HOME/.local/share/swiftly}/env.sh"
+          swiftly install --use 6.0
+          echo "$HOME/.local/share/swiftly/bin" >> "$GITHUB_PATH"
+          swift --version
+
+      - name: Build SwiftSyntax compiler
+        run: |
+          . "${SWIFTLY_HOME_DIR:-$HOME/.local/share/swiftly}/env.sh"
+          cd SwiftToKotlin
+          swift build -c release
+
+      - name: Compile metric files with SwiftSyntax compiler
+        run: |
+          . "${SWIFTLY_HOME_DIR:-$HOME/.local/share/swiftly}/env.sh"
+          git clone --depth 1 https://github.com/TelegramMessenger/Telegram-iOS.git ios-src
+          SwiftToKotlin/.build/release/SwiftToKotlin \
+            ios-src/submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Sources/ChatMessageBubblelessMetrics.swift \
+            ios-src/submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/Sources/ChatTextInputFontMetrics.swift > swiftsyntax-output.kt
+          wc -l swiftsyntax-output.kt
+
+      - name: Upload SwiftSyntax output
+        uses: actions/upload-artifact@v4
+        with:
+          name: swiftsyntax-kotlin
+          path: swiftsyntax-output.kt
+          if-no-files-found: error
+
   ast-probe:
     runs-on: ubuntu-latest
     steps:
