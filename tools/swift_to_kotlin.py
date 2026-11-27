@@ -16,47 +16,139 @@ class Tok:
         return "%s(%s)" % (self.kind, self.value)
 
 
+def strip_comments(src):
+    result = []
+    i = 0
+    while i < len(src):
+        if src[i:i + 3] == '"""':
+            j = src.find('"""', i + 3)
+            j = len(src) if j < 0 else j + 3
+            result.append(src[i:j])
+            i = j
+            continue
+        if src[i] == '"':
+            j = i + 1
+            while j < len(src):
+                if src[j] == "\\":
+                    j += 2
+                elif src[j] == '"':
+                    j += 1
+                    break
+                else:
+                    j += 1
+            result.append(src[i:j])
+            i = j
+            continue
+        if src[i:i + 2] == "//":
+            j = src.find("\n", i)
+            if j < 0:
+                break
+            result.append("\n")
+            i = j + 1
+            continue
+        if src[i:i + 2] == "/*":
+            depth = 1
+            i += 2
+            while i < len(src) and depth:
+                if src[i:i + 2] == "/*":
+                    depth += 1
+                    i += 2
+                elif src[i:i + 2] == "*/":
+                    depth -= 1
+                    i += 2
+                else:
+                    i += 1
+            continue
+        result.append(src[i])
+        i += 1
+    return "".join(result)
+
+
+def skip_attribute(src, i):
+    i += 1
+    while i < len(src) and (src[i].isalnum() or src[i] == "_" or src[i] == "."):
+        i += 1
+    while i < len(src) and src[i].isspace():
+        i += 1
+    if i < len(src) and src[i] == "(":
+        depth = 1
+        i += 1
+        while i < len(src) and depth:
+            if src[i] == '"':
+                j = i + 1
+                while j < len(src) and src[j] != '"':
+                    j += 2 if src[j] == "\\" else 1
+                i = j + 1
+                continue
+            if src[i] == "(":
+                depth += 1
+            elif src[i] == ")":
+                depth -= 1
+            i += 1
+    return i
+
+
 def tokenize(src):
-    src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
-    src = re.sub(r"//[^\n]*", "", src)
+    src = strip_comments(src)
     tokens = []
     i = 0
     while i < len(src):
         c = src[i]
         if c == "@":
-            i += 1
-            while i < len(src) and (src[i].isalnum() or src[i] == "_"):
-                i += 1
-            if i < len(src) and src[i] == "(":
-                depth = 1
-                i += 1
-                while i < len(src) and depth:
-                    if src[i] == "(":
-                        depth += 1
-                    elif src[i] == ")":
-                        depth -= 1
-                    i += 1
+            i = skip_attribute(src, i)
             continue
         if c.isspace():
             i += 1
             continue
+        if src.startswith('"""', i):
+            j = src.find('"""', i + 3)
+            j = len(src) if j < 0 else j
+            text = src[i + 3:j].strip()
+            text = re.sub(r"\\\(", "${", text)
+            tokens.append(Tok("str", '"' + text.replace('"', '\\"') + '"'))
+            i = j + 3 if j < len(src) else len(src)
+            continue
         if c == '"':
             j = i + 1
-            while j < len(src) and src[j] != '"':
-                if src[j] == "\\":
+            pieces = []
+            while j < len(src):
+                if src[j] == "\\" and j + 1 < len(src):
+                    if src[j + 1] == "(":
+                        k = j + 2
+                        depth = 1
+                        while k < len(src) and depth:
+                            if src[k] == "(":
+                                depth += 1
+                            elif src[k] == ")":
+                                depth -= 1
+                            k += 1
+                        pieces.append("${" + src[j + 2:k - 1 if depth == 0 else k] + "}")
+                        j = k
+                    else:
+                        pieces.append(src[j:j + 2])
+                        j += 2
+                elif src[j] == '"':
                     j += 1
-                j += 1
-            tokens.append(Tok("str", src[i:j + 1]))
-            i = j + 1
+                    break
+                else:
+                    pieces.append(src[j])
+                    j += 1
+            tokens.append(Tok("str", '"' + "".join(pieces) + '"'))
+            i = j
+            continue
+        if c == "`":
+            j = src.find("`", i + 1)
+            tokens.append(Tok("id", src[i + 1:j] if j > i else "`"))
+            i = j + 1 if j > i else i + 1
             continue
         if c.isdigit() or (c == "." and i + 1 < len(src) and src[i + 1].isdigit()):
             j = i
-            while j < len(src) and (src[j].isdigit() or src[j] == "."):
+            while j < len(src) and (src[j].isdigit() or src[j] == "." or src[j] == "_"):
                 j += 1
-            tokens.append(Tok("num", src[i:j]))
+            tokens.append(Tok("num", src[i:j].replace("_", "")))
             i = j
             continue
-        if c.isalpha() or c == "_":
+        if c.isalpha() or c == "_" or c == "#":
             j = i
             while j < len(src) and (src[j].isalnum() or src[j] == "_"):
                 j += 1
@@ -64,20 +156,26 @@ def tokenize(src):
             tokens.append(Tok("kw" if word in KEYWORDS else "id", word))
             i = j
             continue
-        two = src[i:i + 2]
-        if two in (">=", "<=", "==", "&&", "||"):
-            tokens.append(Tok("op", two))
-            i += 2
+        if c == "$":
+            j = i + 1
+            while j < len(src) and src[j].isdigit():
+                j += 1
+            tokens.append(Tok("id", "$" if j == i + 1 else "$" + src[i + 1:j]))
+            i = j
             continue
-        if c in OPS:
-            tokens.append(Tok("op", c))
+        for op in ("...", "..<", "??", "&&", "||", ">=", "<=", "=="):
+            if src.startswith(op, i):
+                tokens.append(Tok("op", op))
+                i += len(op)
+                break
+        else:
+            if c in OPS or c in "|&^%~":
+                tokens.append(Tok("op", c))
+            elif c in PUNCT:
+                tokens.append(Tok("p", c))
+            else:
+                tokens.append(Tok("x", c))
             i += 1
-            continue
-        if c in PUNCT:
-            tokens.append(Tok("p", c))
-            i += 1
-            continue
-        raise SyntaxError("unexpected char %r at %d" % (c, i))
     return tokens
 
 
