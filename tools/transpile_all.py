@@ -1,11 +1,20 @@
 import argparse
 import json
 import os
+import signal
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from swift_to_kotlin import compile_sources
+
+
+class TimeoutError(Exception):
+    pass
+
+
+def on_alarm(signum, frame):
+    raise TimeoutError()
 
 
 def collect(root):
@@ -32,10 +41,12 @@ def main():
     if args.limit:
         files = files[:args.limit]
 
+    signal.signal(signal.SIGALRM, on_alarm)
     ok = 0
     failures = []
-    for path in files:
+    for index, path in enumerate(files):
         relative = os.path.relpath(path, args.src)
+        signal.alarm(3)
         try:
             with open(path, encoding="utf-8", errors="ignore") as handle:
                 source = handle.read()
@@ -46,7 +57,11 @@ def main():
                 handle.write(kotlin)
             ok += 1
         except Exception as error:
-            failures.append({"file": relative, "error": str(error)})
+            failures.append({"file": relative, "error": str(error) or "timeout"})
+        finally:
+            signal.alarm(0)
+        if index % 250 == 0:
+            print("progress %d/%d" % (index, len(files)), flush=True)
 
     os.makedirs(args.out, exist_ok=True)
     report = {
