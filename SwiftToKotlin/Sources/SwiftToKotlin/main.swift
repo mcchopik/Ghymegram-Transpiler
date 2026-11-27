@@ -75,14 +75,7 @@ final class KotlinEmitter: SyntaxVisitor {
     }
 
     static func emit(_ item: CodeBlockItemSyntax.Item) -> String {
-        switch item {
-        case .decl(let declaration):
-            return declaration.description
-        case .stmt(let statement):
-            return statement.description
-        case .expression(let expression):
-            return expression.description
-        }
+        return item.description
     }
 }
 
