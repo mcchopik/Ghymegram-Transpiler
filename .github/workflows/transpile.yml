@@ -49,7 +49,7 @@ jobs:
           tar zxf swiftly-$(uname -m).tar.gz
           ./swiftly init --quiet-shell-followup
           . "${SWIFTLY_HOME_DIR:-$HOME/.local/share/swiftly}/env.sh"
-          swiftly install --use 6.0
+          swiftly install --use latest
           echo "$HOME/.local/share/swiftly/bin" >> "$GITHUB_PATH"
           swift --version
 
