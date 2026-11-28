@@ -16,7 +16,9 @@ final class KotlinEmitter: SyntaxVisitor {
             return "\(firstName): \(Self.type(p.type.description))"
         }.joined(separator: ", ")
         let ret = node.signature.returnClause.map { ": " + Self.type($0.type.description) } ?? ""
-        output += "fun \(name)(\(params))\(ret) {\n"
+        let generics = node.genericParameterClause?.parameters.map { $0.name.text }.joined(separator: ", ") ?? ""
+        let prefix = generics.isEmpty ? "" : "<\(generics)> "
+        output += "fun \(prefix)\(name)(\(params))\(ret) {\n"
         if let body = node.body {
             for statement in body.statements {
                 output += "  " + Self.emit(statement.item) + "\n"
@@ -40,7 +42,9 @@ final class KotlinEmitter: SyntaxVisitor {
     }
 
     override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
-        output += "data class \(node.name.text)(\n"
+        let generics = node.genericParameterClause?.parameters.map { $0.name.text }.joined(separator: ", ") ?? ""
+        let prefix = generics.isEmpty ? "" : "<\(generics)>"
+        output += "data class \(node.name.text)\(prefix)(\n"
         for member in node.memberBlock.members {
             if let variable = member.decl.as(VariableDeclSyntax.self),
                let first = variable.bindings.first,
