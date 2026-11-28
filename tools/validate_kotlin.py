@@ -45,7 +45,9 @@ def main():
             seen.update(names)
             valid.append(os.path.relpath(path, args.src))
 
-    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    parent = os.path.dirname(args.out)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as handle:
         json.dump({"total": total, "valid": len(valid), "files": valid}, handle, indent=2)
     print("total=%d valid=%d" % (total, len(valid)))
