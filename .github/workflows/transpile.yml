@@ -96,6 +96,37 @@ jobs:
             swift-failures.txt
           if-no-files-found: error
 
+  validate:
+    needs: swiftsyntax
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout transpiler
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Kotlin grammar
+        run: pip install "tree-sitter-language-pack==1.28.0"
+
+      - name: Download generated Kotlin
+        uses: actions/download-artifact@v4
+        with:
+          name: swiftsyntax-kotlin
+          path: generated
+
+      - name: Validate generated Kotlin
+        run: python3 tools/validate_kotlin.py --src generated/swift-out --out valid-kotlin.json
+
+      - name: Upload valid file list
+        uses: actions/upload-artifact@v4
+        with:
+          name: valid-kotlin
+          path: valid-kotlin.json
+          if-no-files-found: error
+
   ast-probe:
     runs-on: ubuntu-latest
     steps:
